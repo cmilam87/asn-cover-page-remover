@@ -15,7 +15,7 @@ No virtual environment is needed. The script only uses what the official paperle
 ships (`poppler-utils`, `qpdf`, Pillow, zxing-cpp), so it keeps working when the image's Python version changes.
 
 1. Create a folder for the scripts and mount it into the paperless container (e.g. at `/mnt/scripts`)
-2. Copy `remove-asn-cover-page.sh` and `remove-asn-cover-page.py` into it
+2. Copy `remove-asn-cover-page.sh`, `remove-asn-cover-page.py` and `remove-blank-pages.sh` into it
 3. Make the shell script executable: `chmod +x remove-asn-cover-page.sh`
 
 ## Which pages are removed
@@ -27,6 +27,25 @@ A page is removed when it has a QR code matching `^ASN\d{7}$` **and** either:
   the text threshold (`0.80`). This needs the scanner to save a text layer.
 
 A normal document page with an ASN sticker has no marker and plenty of other text, so it is kept.
+
+## Blank page removal
+Before looking for cover pages, `remove-asn-cover-page.sh` runs `remove-blank-pages.sh`, which drops pages whose
+total ink coverage (Ghostscript `inkcov`, C+M+Y+K) is at or below `0.0005`. Useful for duplex scans of
+single-sided paper. If every page is blank, the file is left alone.
+
+Measured values for reference: scanned blank backs ~0.0001, a page with only a signature ~0.0006,
+a page with one short line of text ~0.0002 (so a page with *only* a tiny line will be treated as blank).
+Paperless stores the trimmed file, so err on the low side: a blank page left in is harmless, a removed
+content page is gone.
+
+Configure it with environment variables on the paperless container:
+
+| Variable | Default | |
+|---|---|---|
+| `REMOVE_BLANK_PAGES` | `true` | set to `false` to skip blank-page removal |
+| `BLANK_PAGE_THRESHOLD` | `0.0005` | ink coverage at or below which a page counts as blank |
+
+If either step fails, it only logs a warning; the document is still consumed.
 
 > Upgrading from the old venv setup (PyPDF2 + pyzbar)? Replace both files and delete the `venv` folder.
 > paperless-ngx 3.x ships Python 3.14, so a venv built on the older image no longer works.

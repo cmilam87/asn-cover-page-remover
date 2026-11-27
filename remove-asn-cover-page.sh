@@ -1,21 +1,11 @@
 #!/usr/bin/env bash
+# Paperless-ngx pre-consume script: removes ASN cover pages.
+# Paperless passes the working copy of the document in DOCUMENT_WORKING_PATH.
 set -e -o pipefail
-export LC_ALL=C
 
-#Use the DOCUMENT_WORKING_PATH environment variable from Paperless
 IN="$DOCUMENT_WORKING_PATH"
 
-# Define the path to your Python script
-script_path="/mnt/scripts/remove-asn-cover-page.py"
-
-# Define the path to your virtual environment (replace 'venv' with your venv name)
-venv_path="/mnt/scripts/venv"
-
-# Activate the virtual environment
-. "$venv_path/bin/activate"
-
-# Run the Python script
-python "$script_path" "$IN" 0.90
-
-# Deactivate the virtual environment
-deactivate
+# Runs on the paperless-ngx image's own Python (no venv needed).
+# A failure here only skips cover-page removal; the document is still consumed.
+python3 /mnt/scripts/remove-asn-cover-page.py "$IN" 0.80 \
+  || >&2 echo "WARNING: ASN cover-page removal failed; consuming document unchanged"

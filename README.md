@@ -11,17 +11,18 @@ In order to automatically assign an ASN in paperless, I create ASN cover pages u
 this cover page to be a part of the digital document in paperless-ngx.
 
 ## Setup
-Run the following commands on the machine (virtual or otherwise) that is hosting paperless-ngx
-1. Create a folder to save the scripts and virtual environment `mkdir scripts`
-2. cd into scripts directory `cd scripts`
-3. Create a virtual environment `python -m venv venv`
-4. Activate the virtual environment using one of the commands below
-```
-source venv/bin/activate
-. venv/bin/activate` #remember the dot!
-```
-5. Install the dependencies `pip install PyPDF2 pyzbar Pillow`
-6. Copy `remove-asn-cover-page.sh` and `remove-asn-cover-page.py` to the `scripts` directory
+No virtual environment is needed. The script only uses what the official paperless-ngx image already
+ships (`poppler-utils`, `qpdf`, Pillow, zxing-cpp), so it keeps working when the image's Python version changes.
+
+1. Create a folder for the scripts and mount it into the paperless container (e.g. at `/mnt/scripts`)
+2. Copy `remove-asn-cover-page.sh` and `remove-asn-cover-page.py` into it
+3. Make the shell script executable: `chmod +x remove-asn-cover-page.sh`
+
+A page is removed when its text is mostly an `ASNXXXXXXX` string (text threshold `0.80`) **and** it
+carries a QR code whose data matches `^ASN\d{7}$`.
+
+> Upgrading from the old venv setup (PyPDF2 + pyzbar)? Replace both files and delete the `venv` folder.
+> paperless-ngx 3.x ships Python 3.14, so a venv built on the older image no longer works.
 
 ## Paperless Configuration
 1. Set the `PAPERLESS_PRE_CONSUME_SCRIPT` to the full path of the bash script. This must be the full path including the script name. Example: `/mnt/scripts/remove-asn-cover-page.sh`

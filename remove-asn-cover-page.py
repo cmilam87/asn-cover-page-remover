@@ -1,13 +1,19 @@
 #!/usr/bin/env python3
 """Remove ASN cover pages from a PDF before Paperless consumes it.
 
-A page counts as a cover page when its text is mostly an ASN number
-(e.g. "ASN0000123") AND it carries a QR code whose data is that ASN.
+A page is an ASN cover page when it carries a QR code with an ASN
+(e.g. "ASN0000123") AND either:
+
+  * a second QR code reading COVER_MARKER ("COVER-SHEET"), which
+    asn-pdf-generator prints on every cover sheet, or
+  * (older sheets without the marker) text that is mostly the ASN string,
+    at or above the text threshold. This needs the scanner to have added
+    a text layer.
+
+Pages with an ASN sticker but no marker (real document pages) are kept.
 
 Uses only what the paperless-ngx image already ships (poppler-utils,
-qpdf, Pillow, zxing-cpp), so it runs on the image's own Python and needs
-no venv. The old PyPDF2/pyzbar venv broke every time the image's Python
-version changed (3.12 -> 3.14 in paperless-ngx 3.x).
+qpdf, Pillow, zxing-cpp), so it runs on the image's own Python with no venv.
 
 Usage: remove-asn-cover-page.py /path/to/document.pdf <text_threshold>
 """
@@ -20,8 +26,11 @@ import tempfile
 import zxingcpp
 from PIL import Image
 
-QR_PATTERN = re.compile(r"^ASN\d{7}$")
+ASN_PATTERN = re.compile(r"^ASN\d{7}$")
 TEXT_PATTERN = re.compile(r"ASN\d{7}")
+# Must not start with the ASN prefix, or Paperless would try to read it as an ASN.
+COVER_MARKER = "COVER-SHEET"
+RENDER_DPI = "150"
 
 
 def run(*cmd):
@@ -40,28 +49,36 @@ def text_match_ratio(pdf, page):
     return len(m.group(0)) / len(text) if m else 0.0
 
 
-def has_asn_qr(pdf, page, tmp):
+def page_barcodes(pdf, page, tmp):
     # Render the whole page rather than pulling embedded image streams, so
-    # CCITT/JBIG2/JPEG scans all decode the same way.
+    # CCITT/JBIG2/JPEG scans and vector-drawn codes all decode the same way.
     prefix = os.path.join(tmp, f"p{page}")
-    run("pdftoppm", "-f", str(page), "-l", str(page), "-r", "200",
+    run("pdftoppm", "-f", str(page), "-l", str(page), "-r", RENDER_DPI,
         "-gray", "-singlefile", "-png", pdf, prefix)
     with Image.open(prefix + ".png") as img:
-        return any(QR_PATTERN.match(r.text) for r in zxingcpp.read_barcodes(img))
+        return {r.text for r in zxingcpp.read_barcodes(img)}
+
+
+def is_cover_page(pdf, page, threshold, tmp):
+    codes = page_barcodes(pdf, page, tmp)
+    asns = sorted(c for c in codes if ASN_PATTERN.match(c))
+    if not asns:
+        return False
+    if COVER_MARKER in codes:
+        print(f"page {page}: {asns[0]} with cover marker")
+        return True
+    ratio = text_match_ratio(pdf, page)
+    if ratio >= threshold:
+        print(f"page {page}: {asns[0]}, no marker, text match {ratio:.2f} (older cover sheet)")
+        return True
+    print(f"page {page}: {asns[0]} but no marker and text match {ratio:.2f}; keeping (ASN sticker?)")
+    return False
 
 
 def main(pdf, threshold):
     pages = page_count(pdf)
-    remove = []
     with tempfile.TemporaryDirectory() as tmp:
-        for page in range(1, pages + 1):
-            ratio = text_match_ratio(pdf, page)
-            if ratio < threshold:
-                continue  # cheap text check first; only render likely cover pages
-            qr = has_asn_qr(pdf, page, tmp)
-            print(f"page {page}: ASN text match {ratio:.2f}, ASN QR code {qr}")
-            if qr:
-                remove.append(page)
+        remove = [p for p in range(1, pages + 1) if is_cover_page(pdf, p, threshold, tmp)]
 
     if not remove:
         print("no ASN cover page found")

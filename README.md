@@ -18,8 +18,15 @@ ships (`poppler-utils`, `qpdf`, Pillow, zxing-cpp), so it keeps working when the
 2. Copy `remove-asn-cover-page.sh` and `remove-asn-cover-page.py` into it
 3. Make the shell script executable: `chmod +x remove-asn-cover-page.sh`
 
-A page is removed when its text is mostly an `ASNXXXXXXX` string (text threshold `0.80`) **and** it
-carries a QR code whose data matches `^ASN\d{7}$`.
+## Which pages are removed
+A page is removed when it has a QR code matching `^ASN\d{7}$` **and** either:
+
+- a second QR code reading `COVER-SHEET`, which [asn-pdf-generator](https://github.com/cmilam87/asn-pdf-generator)
+  prints on every cover sheet. This works whether or not your scanner adds a text layer, or
+- (older cover sheets without the marker) the page's text is mostly the `ASNXXXXXXX` string, at or above
+  the text threshold (`0.80`). This needs the scanner to save a text layer.
+
+A normal document page with an ASN sticker has no marker and plenty of other text, so it is kept.
 
 > Upgrading from the old venv setup (PyPDF2 + pyzbar)? Replace both files and delete the `venv` folder.
 > paperless-ngx 3.x ships Python 3.14, so a venv built on the older image no longer works.
